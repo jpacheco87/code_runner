@@ -1,0 +1,60 @@
+version: 0.2
+
+# Sample buildspec.yml for AWS CodeBuild using this custom image
+# This example demonstrates running Terraform with this image
+
+env:
+  variables:
+    AWS_DEFAULT_REGION: "us-east-1"
+    TERRAFORM_VERSION: "1.9.8"
+  # parameter-store:
+  #   GITHUB_TOKEN: /codebuild/github-token
+  # secrets-manager:
+  #   DOCKER_PASSWORD: prod/docker:password
+
+phases:
+  pre_build:
+    commands:
+      - echo "CodeBuild started on `date`"
+      - echo "Verifying tool versions..."
+      - aws --version
+      - terraform version
+      - kubectl version --client
+      - docker --version
+      - echo "Logged in as $(aws sts get-caller-identity --query Arn --output text)"
+      
+  build:
+    commands:
+      - echo "Build phase started on `date`"
+      - cd terraform/
+      - terraform init
+      - terraform validate
+      - terraform plan -out=tfplan
+      
+      # Optional: Run security scans
+      - echo "Running security scans..."
+      - tfsec .
+      - trivy config .
+      - checkov -d .
+      
+  post_build:
+    commands:
+      - echo "Build completed on `date`"
+      # Uncomment to apply terraform changes
+      # - terraform apply -auto-approve tfplan
+
+artifacts:
+  files:
+    - '**/*'
+  name: build-artifacts
+  
+reports:
+  SecurityReport:
+    files:
+      - 'trivy-report.json'
+    file-format: 'JSON'
+
+cache:
+  paths:
+    - '.terraform/**/*'
+    - '.terraform.lock.hcl'
